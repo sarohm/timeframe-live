@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>TimeFrame · פוסטר</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #e8e8e8; font-family: -apple-system, "Segoe UI", Arial, sans-serif; color: #000; }
+  .sheet {
+    width: 210mm; height: 297mm; margin: 10mm auto; background: #fff; padding: 20mm 18mm 16mm;
+    display: flex; flex-direction: column; box-shadow: 0 2px 12px rgba(0,0,0,.15);
+  }
+  h1 { font-size: 24pt; line-height: 1.1; margin: 0 0 2mm; font-weight: 700; letter-spacing: -.5pt; }
+  h1.ar { font-size: 22pt; margin-bottom: 6mm; letter-spacing: 0; }
+  [lang="ar"] { font-family: "Geeza Pro", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif; }
+  .tf {  font-size: 12pt; letter-spacing: .03em; font-weight: 700; margin-bottom: 5mm; }
+  .lead { font-size: 11.5pt; line-height: 1.5; margin: 0 0 3mm; max-width: 165mm; }
+  .lead.ar { margin-bottom: 7mm; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3.5mm; margin-bottom: 8mm; }
+  .slot { border: 1.2pt solid #000; padding: 4mm; min-height: 25mm; }
+  .slot b { display: block; font-size: 14pt; margin-bottom: 1.5mm; }
+  .slot b span { font-size: 1em; color: #000; }
+  .slot > span { display: block; font-size: 9.5pt; color: #444; line-height: 1.4; }
+  .bottom { margin-top: auto; display: flex; gap: 10mm; align-items: flex-end; }
+  .bottom img { width: 72mm; height: 72mm; display: block; flex: none; }
+  .how { font-size: 11pt; line-height: 1.6; }
+  .how ol { margin: 0 0 5mm; padding-right: 5mm; }
+  .url { direction: ltr; text-align: right; font-family: Menlo, monospace; font-size: 9pt; color: #555; word-break: break-all; }
+  .bar { width: 210mm; margin: 0 auto; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding-top: 10mm; font-size: 13px; }
+  .bar button { background: #000; color: #fff; border: 0; border-radius: 6px; padding: 9px 18px; font: inherit; cursor: pointer; }
+  .warn { color: #b3261e; }
+  @media print {
+    html, body { background: #fff; }
+    .bar { display: none; }
+    .sheet { margin: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span id="warn"></span>
+  <button onclick="print()">הדפסה</button>
+</div>
+
+<div class="sheet">
+  <div class="tf"><b dir="ltr">TimeFrame</b> · השעון של לוד · <span lang="ar">ساعة اللد</span></div>
+  <h1>שעון רגיל סופר את הזמן.<br>השעון הזה מראה איך אנחנו חיים אותו.</h1>
+  <h1 class="ar" lang="ar">الساعة العادية تعدّ الوقت.<br>هذه الساعة تُظهر كيف نعيشه.</h1>
+  <p class="lead">דקה בתור היא לא כמו דקה של חיבוק. שעה בפקק היא לא כמו שעה בחתונה.
+    השעון בנוי משישה מסכים, כמו שעון דיגיטלי, אבל במקום ספרות כל מסך מראה סרטון של מישהו מלוד. כל סרטון נמשך בדיוק את הזמן שהמסך מחזיק.</p>
+  <p class="lead ar" lang="ar">دقيقة في الطابور ليست كدقيقة عناق. ساعة في زحمة السير ليست كساعة في عرس.
+    تتألّف الساعة من ست شاشات، مثل ساعة رقمية، لكن بدل الأرقام تعرض كل شاشة فيديو صوّره شخص من اللد. كل فيديو يستمر تمامًا المدة التي تحملها شاشته.</p>
+
+  <div class="grid">
+    <div class="slot"><b>שנייה · <span lang="ar">ثانية</span></b><span>מחיאת כף, מצמוץ, קפיצה</span><span lang="ar">تصفيقة، رمشة عين، قفزة</span></div>
+    <div class="slot"><b>10 שניות · <span lang="ar">10 ثوانٍ</span></b><span>מזיגת קפה, חיבוק, נעילת דלת</span><span lang="ar">صبّ القهوة، عناق، إقفال الباب</span></div>
+    <div class="slot"><b>דקה · <span lang="ar">دقيقة</span></b><span>קשירת שרוכים, השקיית עציץ</span><span lang="ar">ربط الحذاء، سقي نبتة</span></div>
+    <div class="slot"><b>10 דקות · <span lang="ar">10 دقائق</span></b><span>נסיעה באוטובוס, קליעת צמה</span><span lang="ar">رحلة بالحافلة، تجديل ضفيرة</span></div>
+    <div class="slot"><b>שעה · <span lang="ar">ساعة</span></b><span>שיעור, בצק תופח, כביסה</span><span lang="ar">درس، عجين يختمر، غسيل</span></div>
+    <div class="slot"><b>10 שעות · <span lang="ar">10 ساعات</span></b><span>משמרת במונית, יום בחלון של חנות</span><span lang="ar">وردية في سيارة أجرة، يوم في واجهة دكّان</span></div>
+  </div>
+
+  <div class="bottom">
+    <img id="qr" alt="QR">
+    <div class="how">
+      <ol>
+        <li>צלמו בטלפון, לאורך · <span lang="ar">صوّروا بالهاتف، بشكل طولي</span></li>
+        <li>סרקו את הקוד · <span lang="ar">امسحوا الرمز</span></li>
+        <li>בחרו כמה זמן אתם נותנים · <span lang="ar">اختاروا كم من الوقت تمنحون</span></li>
+        <li>העלו את הסרטון · <span lang="ar">ارفعوا الفيديو</span></li>
+      </ol>
+      <b>לא צריך להיות אמנים. צריך רק רגע אמיתי.</b><br><b lang="ar">لا حاجة لأن تكونوا فنانين. تكفي لحظة حقيقية.</b>
+      <div class="url" id="url"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+fetch('info.json', { cache: 'no-store' }).then(r => r.json()).then(info => {
+  document.getElementById('qr').src = 'qr.svg?t=' + Date.now();
+  document.getElementById('url').textContent = info.upload_url;
+  if (info.reach === 'local')
+    document.getElementById('warn').innerHTML = '<span class="warn">הקוד מוביל לכתובת שעובדת רק מהמחשב הזה. הפעילו את השרת עם <span dir="ltr">--host 0.0.0.0</span> או <span dir="ltr">--public-url</span> לפני ההדפסה.</span>';
+  else if (info.reach === 'lan')
+    document.getElementById('warn').textContent = 'הקוד עובד לטלפונים שמחוברים לאותה רשת Wi-Fi כמו המחשב הזה.';
+}).catch(() => {
+  document.getElementById('warn').innerHTML = '<span class="warn">הפוסטר צריך את השרת: <span dir="ltr">python3 server.py</span></span>';
+});
+</script>
+</body>
+</html>

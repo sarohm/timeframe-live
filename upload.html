@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<title>TimeFrame · תנו לשעון רגע מהזמן שלכם · امنحوا الساعة لحظة من وقتكم</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; color: #ddd; font-family: -apple-system, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 23px; font-weight: 600; margin: 0 0 10px; color: #fff; line-height: 1.25; }
+  h2 { font-size: 15px; font-weight: 600; color: #fff; margin: 34px 0 12px; }
+  h2 .n { display: inline-block; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #000;
+          text-align: center; line-height: 22px; font-size: 13px; margin-left: 8px; }
+  p { line-height: 1.6; color: #999; margin: 0 0 10px; font-size: 15px; }
+
+  .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .slot {
+    text-align: right; background: #111; border: 1.5px solid #222; border-radius: 12px; padding: 14px;
+    color: #ddd; font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 4px; min-height: 108px;
+  }
+  .slot b { font-size: 19px; color: #fff; font-weight: 600; }
+  .slot .ex { font-size: 13px; color: #888; line-height: 1.45; }
+  .slot .cnt { font-size: 12px; color: #666; margin-top: auto; }
+  .slot .cnt.wait { color: #c9a24a; }
+  .slot.sel { border-color: #fff; background: #1a1a1a; }
+  .slot.auto { grid-column: 1 / -1; min-height: 0; }
+
+  .pickbtn {
+    display: block; width: 100%; padding: 18px; border-radius: 12px; border: 1.5px dashed #444;
+    background: #0d0d0d; color: #fff; font: inherit; font-size: 16px; text-align: center; cursor: pointer;
+  }
+  .pickbtn[aria-disabled="true"] { opacity: .35; pointer-events: none; }
+  #file { display: none; }
+  .preview { display: none; gap: 14px; margin-top: 14px; align-items: flex-start; }
+  .preview.show { display: flex; }
+  .preview video { width: 110px; aspect-ratio: 9/16; object-fit: cover; background: #111; border-radius: 8px; flex: none; }
+  .check { font-size: 14px; line-height: 1.7; }
+  .ok { color: #7fc48a; } .bad { color: #e07a6a; } .warn { color: #c9a24a; }
+  .check button { margin-top: 6px; background: #222; color: #fff; border: 1px solid #444; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
+
+  label.f { display: block; font-size: 14px; color: #aaa; margin: 14px 0 6px; }
+  label.f small { color: #666; }
+  input[type=text], input[type=email], textarea {
+    width: 100%; background: #111; border: 1px solid #2a2a2a; border-radius: 10px; color: #fff;
+    padding: 12px; font: inherit; font-size: 16px;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  .consent { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; font-size: 14px; line-height: 1.55; color: #aaa; }
+  .consent input { width: 20px; height: 20px; flex: none; margin-top: 2px; accent-color: #fff; }
+
+  .send {
+    width: 100%; margin-top: 26px; padding: 17px; border-radius: 12px; border: 0;
+    background: #fff; color: #000; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer;
+  }
+  .send:disabled { background: #333; color: #777; cursor: default; }
+  .progress { display: none; margin-top: 18px; }
+  .progress.show { display: block; }
+  .track { height: 8px; background: #222; border-radius: 4px; overflow: hidden; }
+  .track div { height: 100%; width: 0; background: #fff; transition: width .2s; }
+  .ptext { font-size: 13px; color: #888; margin-top: 8px; display: flex; justify-content: space-between; }
+  .ptext button { background: none; border: 0; color: #e07a6a; font: inherit; font-size: 13px; cursor: pointer; }
+  .err { color: #e07a6a; font-size: 14px; margin-top: 12px; min-height: 1em; }
+
+  /* Hebrew and Arabic side by side: every text appears in both */
+  .tf {  font-size: 13px; letter-spacing: .03em; color: #777; margin-bottom: 14px; font-weight: 600; }
+  .ar { display: block; font-family: "Geeza Pro", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif; }
+  h1 .ar { font-size: .86em; margin-top: 4px; color: #ccc; }
+  p.ar { margin-top: -4px; }
+  h2 .ar { display: inline; color: #999; font-weight: 500; }
+  h2 .ar::before { content: " · "; color: #555; }
+  label.f .ar { display: inline; }
+  label.f .ar::before { content: " · "; color: #555; }
+  .slot b .ar { font-size: .8em; color: #ccc; font-weight: 500; }
+  .send .ar, .pickbtn .ar { display: inline; }
+  .send .ar::before, .pickbtn .ar::before { content: " · "; opacity: .5; }
+  .done { display: none; text-align: center; padding-top: 40px; }
+  .done.show { display: block; }
+  .done .big { font-size: 54px; }
+  body.finished #form { display: none; }
+
+  .handover { display: none; margin-top: 34px; background: #111; border: 1.5px solid #333; border-radius: 12px; padding: 18px; }
+  body.byhand .handover { display: block; }
+  body.byhand #uploadPart { display: none; }
+  .handover h2 { margin-top: 0; }
+  .handover .who { white-space: pre-line; font-size: 17px; color: #fff; line-height: 1.7; margin: 14px 0 4px; }
+  .handover .who a { color: #fff; }
+  .handover .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .handover .links a { background: #fff; color: #000; text-decoration: none; border-radius: 10px; padding: 11px 16px; font-weight: 600; font-size: 15px; }
+</style>
+</head>
+<body>
+<div style="background:#f5c84c;color:#111;padding:10px 14px;font:600 15px/1.45 system-ui;text-align:center">גרסת הדגמה: השעון עוד לא מוצב, ולכן אי אפשר לשלוח סרטון מהדף הזה.<br><span lang="ar">نسخة تجريبية: الساعة لم تُركَّب بعد، لذلك لا يمكن إرسال فيديو من هذه الصفحة.</span></div>
+<main>
+  <div id="form">
+    <div class="tf"><b dir="ltr">TimeFrame</b> · השעון של לוד · <span lang="ar">ساعة اللد</span></div>
+    <h1>שעון רגיל סופר את הזמן. השעון הזה מראה איך אנחנו חיים אותו.<span class="ar" lang="ar">الساعة العادية تعدّ الوقت. هذه الساعة تُظهر كيف نعيشه.</span></h1>
+    <p>דקה בתור היא לא כמו דקה של חיבוק. שעה בפקק היא לא כמו שעה בחתונה.</p>
+    <p class="ar" lang="ar">دقيقة في الطابور ليست كدقيقة عناق. ساعة في زحمة السير ليست كساعة في عرس.</p>
+    <p>השעון בנוי משישה מסכים, כמו שעון דיגיטלי, אבל במקום ספרות כל מסך מראה סרטון של מישהו מלוד: שנייה של מחיאת כף, דקה של קשירת שרוכים, שעה של בצק שתופח, משמרת שלמה במונית. כל סרטון נמשך בדיוק את הזמן שהמסך מחזיק.</p>
+    <p class="ar" lang="ar">تتألّف الساعة من ست شاشات، مثل ساعة رقمية، لكن بدل الأرقام تعرض كل شاشة فيديو صوّره شخص من اللد: ثانية من تصفيقة، دقيقة من ربط الحذاء، ساعة من عجين يختمر، وردية كاملة في سيارة أجرة. كل فيديو يستمر تمامًا المدة التي تحملها شاشته.</p>
+    <p style="color:#ccc">צלמו בטלפון רגע מהיום שלכם, בכל אורך (עדיף לאורך). השעון יתאים אותו למסך הנכון, ויראה אותו בשעה ביום שבה צולם. לא צריך להיות אמנים. צריך רק רגע אמיתי.</p>
+    <p class="ar" lang="ar" style="color:#ccc">صوّروا بالهاتف لحظة من يومكم، بأي طول (يُفضَّل بشكل طولي). الساعة تلائمها للشاشة المناسبة، وتعرضها في الساعة من اليوم التي صُوّرت فيها. لا حاجة لأن تكونوا فنانين. تكفي لحظة حقيقية.</p>
+
+    <h2><span class="n">1</span>כמה זמן אתם נותנים?<span class="ar" lang="ar">كم من الوقت تمنحون؟</span></h2>
+    <div class="slots" id="slots"></div>
+
+    <div class="handover" id="handover">
+      <h2>10 שעות אוספים ביד<span class="ar" lang="ar">الساعات العشر نجمعها يدويًا</span></h2>
+      <p>סרטון של 10 שעות שוקל עשרות ג׳יגה, ולא נשלח בנוחות מהטלפון. אז את הרגעים האלה אוספים אישית: כתבו לי ונתאם מסירה, בדיסק נייד, בקישור לדרייב, או שאגיע לקחת.</p>
+      <p class="ar" lang="ar">فيديو مدته 10 ساعات يزن عشرات الغيغابايت، ولا يُرسَل بسهولة من الهاتف. لذلك نجمع هذه اللحظات شخصيًا: اكتبوا لي ونتّفق على التسليم، بقرص خارجي، برابط إلى درايف، أو آتي لأخذه.</p>
+      <p>מצלמת דרך ברכב, מצלמה בכניסה לחנות, משמרת שלמה, לילה מול חלון: כל מה שכבר מצלם יום שלם מתאים.</p>
+      <p class="ar" lang="ar">كاميرا سيارة، كاميرا عند مدخل دكّان، وردية كاملة، ليلة أمام نافذة: كل ما يصوّر يومًا كاملًا أصلًا يناسب.</p>
+      <div class="who" id="who"></div>
+      <div class="links" id="whoLinks"></div>
+    </div>
+
+    <div id="uploadPart">
+    <h2><span class="n">2</span>הסרטון<span class="ar" lang="ar">الفيديو</span></h2>
+    <label class="pickbtn" for="file" id="pick" aria-disabled="true">בחרו קודם אורך<span class="ar" lang="ar">اختاروا المدة أولًا</span></label>
+    <input type="file" id="file" accept="video/*">
+    <div class="preview" id="preview">
+      <video id="pv" muted playsinline loop></video>
+      <div class="check" id="check"></div>
+    </div>
+
+    <h2><span class="n">3</span>קצת עליכם<span class="ar" lang="ar">قليلًا عنكم</span></h2>
+    <p style="font-size:13px;margin-top:-4px">רשות, אפשר לדלג · <span lang="ar">اختياري، يمكن التخطّي</span></p>
+    <label class="f" for="name">שם <small>(רשות)</small><span class="ar" lang="ar">الاسم <small>(اختياري)</small></span></label>
+    <input type="text" id="name" maxlength="60" autocomplete="name">
+    <label class="f" for="what">מה קורה בסרטון? <small>(רשות)</small><span class="ar" lang="ar">ماذا يحدث في الفيديو؟ <small>(اختياري)</small></span></label>
+    <textarea id="what" maxlength="300"></textarea>
+    <label class="f" for="contact">טלפון או אימייל <small>(רשות. לא מוצג בשום מקום)</small><span class="ar" lang="ar">هاتف أو بريد إلكتروني <small>(اختياري. لا يُعرض في أي مكان)</small></span></label>
+    <input type="text" id="contact" maxlength="100" autocomplete="email">
+
+    <label class="consent">
+      <input type="checkbox" id="consent">
+      <span>אני מסכים/ה שהסרטון יוצג במרחב ציבורי כחלק מהשעון, ומאשר/ת שלכל מי שמופיע בו יש הסכמה לכך. אפשר לבקש הסרה בכל זמן.
+        <span class="ar" lang="ar" style="margin-top:6px">أوافق على عرض الفيديو في مكان عام كجزء من الساعة، وأؤكّد أن كل من يظهر فيه موافق على ذلك. يمكن طلب إزالته في أي وقت.</span></span>
+    </label>
+
+    <button class="send" id="send" disabled>שליחה<span class="ar" lang="ar">إرسال</span></button>
+    <div class="progress" id="progress">
+      <div class="track"><div id="bar"></div></div>
+      <div class="ptext"><span id="ptext"></span><button id="cancel">ביטול · إلغاء</button></div>
+      <p style="font-size:13px;margin-top:10px">השאירו את המסך פתוח עד שההעלאה תסתיים.<span class="ar" lang="ar">أبقوا الشاشة مفتوحة حتى ينتهي الرفع.</span></p>
+    </div>
+    <div class="err" id="err"></div>
+    </div>
+  </div>
+
+  <div class="done" id="done">
+    <div class="big">◷</div>
+    <h1>הסרטון נכנס לשעון<span class="ar" lang="ar">دخل الفيديو إلى الساعة</span></h1>
+    <p id="doneText"></p>
+    <button class="send" id="again">להעלות עוד רגע<span class="ar" lang="ar">رفع لحظة أخرى</span></button>
+  </div>
+</main>
+
+<script>
+const SLOTS = [
+  { key: '1s',  sec: 1,     he: 'שנייה',    first: 'השנייה הראשונה',     ex: 'מחיאת כף, מצמוץ, קפיצה',
+    ar: 'ثانية',     arFirst: 'الثانية الأولى',      arEx: 'تصفيقة، رمشة عين، قفزة' },
+  { key: '10s', sec: 10,    he: '10 שניות', first: '10 השניות הראשונות', ex: 'מזיגת קפה, חיבוק, נעילת דלת',
+    ar: '10 ثوانٍ',   arFirst: 'الثواني العشر الأولى', arEx: 'صبّ القهوة، عناق، إقفال الباب' },
+  { key: '1m',  sec: 60,    he: 'דקה',      first: 'הדקה הראשונה',       ex: 'קשירת שרוכים, השקיית עציץ',
+    ar: 'دقيقة',     arFirst: 'الدقيقة الأولى',      arEx: 'ربط الحذاء، سقي نبتة' },
+  { key: '10m', sec: 600,   he: '10 דקות',  first: '10 הדקות הראשונות',  ex: 'נסיעה באוטובוס, קליעת צמה',
+    ar: '10 دقائق',  arFirst: 'الدقائق العشر الأولى', arEx: 'رحلة بالحافلة، تجديل ضفيرة' },
+  { key: '1h',  sec: 3600,  he: 'שעה',      first: 'השעה הראשונה',       ex: 'שיעור, בצק תופח, כביסה',
+    ar: 'ساعة',      arFirst: 'الساعة الأولى',       arEx: 'درس، عجين يختمر، غسيل' },
+  { key: '10h', sec: 36000, he: '10 שעות',  first: '10 השעות הראשונות',  ex: 'משמרת במונית, יום בחלון של חנות',
+    ar: '10 ساعات',  arFirst: 'الساعات العشر الأولى', arEx: 'وردية في سيارة أجرة، يوم في واجهة دكّان', byHand: true },
+];
+// A clip may run a little short (the square goes dark at the end).
+// A longer clip is fine: the clock shows only its beginning, cut at the slot's length.
+const MIN = 0.9;
+
+const $ = id => document.getElementById(id);
+// "Let the clock choose": any length; the server puts it in the longest screen it fills
+// and cuts it to that screen's length.
+const AUTO = { key: 'auto', auto: true, he: 'השעון יבחר', ar: 'الساعة تختار',
+  ex: 'בכל אורך. הסרטון ייכנס למסך הארוך ביותר שהוא ממלא, ויקוצר לאורך שלו.',
+  arEx: 'بأي طول. يدخل الفيديو إلى أطول شاشة يملؤها، ويُقصّ على طولها.' };
+let slot = AUTO, file = null, meta = null, xhr = null, wakeLock = null;
+
+// every message in Hebrew and then Arabic
+const T = (he, ar) => `${he}<span class="ar" lang="ar">${ar}</span>`;
+function fmt(sec, lang = 'he') {
+  const u = lang === 'ar' ? ['ث', 'د', 'س'] : ['שנ׳', 'דק׳', 'שע׳'];
+  if (sec < 60) return (Math.round(sec * 10) / 10) + ' ' + u[0];
+  if (sec < 3600) return Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0') + ' ' + u[1];
+  return Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') + ' ' + u[2];
+}
+// the longest slot this clip can fill
+function longestFit(sec) { return [...SLOTS].reverse().find(s => sec >= s.sec * MIN); }
+
+function renderSlots(counts = {}) {
+  $('slots').innerHTML = '';
+  const all = Object.values(counts).reduce((a, b) => a + b, 0);
+  const a = document.createElement('button');
+  a.type = 'button'; a.className = 'slot auto' + (slot === AUTO ? ' sel' : '');
+  a.innerHTML = `<b>${AUTO.he}<span class="ar" lang="ar">${AUTO.ar}</span></b>` +
+    `<span class="ex">${AUTO.ex}</span><span class="ex" lang="ar">${AUTO.arEx}</span>` +
+    (all ? `<span class="cnt">${T(all + ' רגעים כבר בשעון', 'في الساعة: ' + all)}</span>` : '');
+  a.onclick = () => chooseSlot(AUTO);
+  $('slots').appendChild(a);
+  for (const s of SLOTS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'slot' + (slot === s ? ' sel' : '');
+    const n = counts[s.key] || 0;
+    b.innerHTML = `<b>${s.he}<span class="ar" lang="ar">${s.ar}</span></b>` +
+      `<span class="ex">${s.ex}</span><span class="ex" lang="ar">${s.arEx}</span>` +
+      `<span class="cnt ${n ? '' : 'wait'}">${n ? T(n === 1 ? 'רגע אחד כבר בשעון' : n + ' רגעים כבר בשעון', 'في الساعة: ' + n) : T('המקום הזה עדיין מחכה', 'هذا المكان ما زال ينتظر')}</span>` +
+      (s.byHand ? `<span class="cnt">${T('בתיאום אישי', 'بالتنسيق الشخصي')}</span>` : '');
+    b.onclick = () => chooseSlot(s);
+    $('slots').appendChild(b);
+  }
+}
+let counts = {};
+fetch('clips.json', { cache: 'no-store' }).then(r => r.json()).then(list => {
+  for (const p of list) { const k = p.split('/')[0]; counts[k] = (counts[k] || 0) + 1; }
+  renderSlots(counts);
+}).catch(() => renderSlots());
+
+// contact details for the 10-hour slot, set in the admin page
+const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+fetch('info.json', { cache: 'no-store' }).then(r => r.json()).then(info => {
+  const t = (info.contact || '').trim();
+  if (!t) { $('who').innerHTML = '<span style="color:#888;font-size:15px">' + T('פרטי הקשר יופיעו כאן בקרוב.', 'تفاصيل التواصل ستظهر هنا قريبًا.') + '</span>'; return; }
+  $('who').textContent = t;
+  const links = [];
+  for (const m of t.matchAll(/[\w.+-]+@[\w-]+\.[\w.-]+/g)) links.push(`<a href="mailto:${esc(m[0])}">מייל · بريد</a>`);
+  for (const m of t.matchAll(/\+?\d[\d\s-]{7,}\d/g)) {
+    const d = m[0].replace(/\D/g, ''), intl = d.startsWith('0') ? '972' + d.slice(1) : d;
+    links.push(`<a href="https://wa.me/${intl}">וואטסאפ · واتساب</a>`, `<a href="tel:${esc(m[0].replace(/[\s-]/g, ''))}">שיחה · اتصال</a>`);
+  }
+  $('whoLinks').innerHTML = links.join('');
+}).catch(() => {});
+
+function chooseSlot(s) {
+  slot = s; renderSlots(counts);
+  document.body.classList.toggle('byhand', !!s.byHand);
+  if (s.byHand) { $('handover').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  $('pick').setAttribute('aria-disabled', 'false');
+  $('pick').innerHTML = file ? T('החלפת סרטון', 'تبديل الفيديو') : s.auto
+    ? T('צלמו או בחרו סרטון, בכל אורך', 'صوّروا أو اختاروا فيديو، بأي طول')
+    : T(`צלמו או בחרו סרטון של ${s.he}`, `صوّروا أو اختاروا فيديو مدته ${s.ar}`);
+  if (file) validate();
+}
+
+$('file').addEventListener('change', async e => {
+  file = e.target.files[0]; if (!file) return;
+  $('pick').innerHTML = T('החלפת סרטון', 'تبديل الفيديو');
+  $('preview').classList.add('show');
+  $('check').innerHTML = '<span class="warn">' + T('בודק את הסרטון…', 'نفحص الفيديو…') + '</span>';
+  const url = URL.createObjectURL(file);
+  $('pv').src = url; $('pv').play().catch(() => {});
+  meta = await readMeta(url);
+  validate();
+});
+
+$('pv').addEventListener('timeupdate', () => {
+  const v = $('pv');
+  if (slot && v.currentTime >= slot.sec) v.currentTime = 0;
+});
+
+function readMeta(url) {
+  return new Promise(res => {
+    const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+    const to = setTimeout(() => res(null), 10000);
+    v.onloadedmetadata = () => { clearTimeout(to); res({ dur: v.duration, w: v.videoWidth, h: v.videoHeight }); };
+    v.onerror = () => { clearTimeout(to); res(null); };
+    v.src = url;
+  });
+}
+
+let fileOk = false;
+function validate() {
+  const lines = [];
+  fileOk = true;
+  const mb = file.size / 2 ** 20;
+  if (!meta || !isFinite(meta.dur)) {
+    lines.push('<span class="warn">' + T('לא הצלחנו לקרוא את אורך הסרטון בדפדפן הזה. אפשר לשלוח בכל זאת.', 'لم نتمكّن من قراءة مدة الفيديو في هذا المتصفح. يمكن الإرسال على أي حال.') + '</span>');
+  } else {
+    if (meta.w && meta.h && meta.w > meta.h) {
+      lines.push('<span class="warn">' + T('מצולם לרוחב: השעון יציג את החלק האמצעי של התמונה.', 'مصوَّر بالعرض: ستعرض الساعة الجزء الأوسط من الصورة.') + '</span>');
+    } else if (meta.w && meta.h) {
+      lines.push('<span class="ok">✓ ' + T('מצולם לאורך', 'مصوَّر بالطول') + '</span>');
+    }
+    const d = meta.dur;
+    const fit = longestFit(d);
+    if (slot.auto) {
+      if (!fit) {
+        fileOk = false;
+        lines.push(`<span class="bad">✗ ${T(`${fmt(d)}: קצר מדי, צריך לפחות שנייה`, `${fmt(d, 'ar')}: قصير جدًا، يلزم ثانية على الأقل`)}</span>`);
+      } else if (fit.byHand) {
+        fileOk = false;
+        lines.push(`<span class="warn">${T('סרטון של 10 שעות נאסף ביד. פרטי הקשר למטה.', 'فيديو العشر ساعات نجمعه يدويًا. تفاصيل التواصل في الأسفل.')}</span>`);
+        setTimeout(() => chooseSlot(fit));
+      } else {
+        lines.push(`<span class="ok">✓ ${T(`${fmt(d)}: ייכנס למסך של ${fit.he}`, `${fmt(d, 'ar')}: سيدخل إلى شاشة ${fit.ar}`)}</span>`);
+        if (d > fit.sec * 1.05)
+          lines.push(`<span style="color:#aaa">${T(`יקוצר ל${fit.first}`, `سيُقصّ إلى ${fit.arFirst}`)}</span>`);
+      }
+    } else if (d < slot.sec * MIN) {
+      fileOk = false;
+      lines.push(`<span class="bad">✗ ${T(`${fmt(d)}: קצר מדי בשביל ${slot.he}`, `${fmt(d, 'ar')}: قصير جدًا لمدة ${slot.ar}`)}</span>`);
+      if (fit) lines.push(`<button type="button" id="switchSlot">${T(`להעביר ל${fit.he}`, `نقل إلى ${fit.ar}`)}</button>` +
+        (d > fit.sec * 1.5 ? `<br><span style="color:#888">${T(`יוצגו ${fit.first}`, `ستُعرض ${fit.arFirst}`)}</span>` : ''));
+      else lines.push('<span style="color:#888">' + T('נסו לצלם מחדש, קצת יותר ארוך.', 'حاولوا التصوير من جديد، لمدة أطول قليلًا.') + '</span>');
+    } else {
+      lines.push(`<span class="ok">✓ ${T(`${fmt(d)}, מתאים ל${slot.he}`, `${fmt(d, 'ar')}، مناسب لمدة ${slot.ar}`)}</span>`);
+      if (d > slot.sec * 1.05)
+        lines.push(`<span style="color:#aaa">${T(`יקוצר ל${slot.first}`, `سيُقصّ إلى ${slot.arFirst}`)}</span>`);
+      if (fit && fit.sec > slot.sec)
+        lines.push(`<span style="color:#888">${T(`הסרטון ארוך מספיק גם ל${fit.he}`, `الفيديو طويل بما يكفي أيضًا لمدة ${fit.ar}`)}</span><button type="button" id="switchSlot">${T(`להעביר ל${fit.he}`, `نقل إلى ${fit.ar}`)}</button>`);
+    }
+    setTimeout(() => { const b = $('switchSlot'); if (b) b.onclick = () => chooseSlot(fit); });
+  }
+  lines.push(`<span style="color:#666">${mb < 1024 ? Math.round(mb) + ' MB' : (mb / 1024).toFixed(1) + ' GB'}</span>`);
+  $('check').innerHTML = lines.join('<br>');
+  updateSend();
+}
+
+function updateSend() { $('send').disabled = !(slot && file && fileOk && $('consent').checked) || !!xhr; }
+$('consent').addEventListener('change', updateSend);
+
+// Uploads go in pieces (see server.py). A dropped connection is retried on its own,
+// and if the page is closed, choosing the same video again continues where it stopped.
+let cancelled = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function send(method, url, body, headers = {}, onProgress) {
+  return new Promise((resolve, reject) => {
+    xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    if (onProgress) xhr.upload.onprogress = e => onProgress(e.loaded);
+    xhr.onload = () => {
+      let j = {}; try { j = JSON.parse(xhr.responseText); } catch (_) {}
+      resolve({ status: xhr.status, body: j });
+    };
+    xhr.onerror = () => reject(new Error('network'));
+    xhr.onabort = () => reject(new Error('abort'));
+    xhr.send(body);
+  });
+}
+
+function showProgress(done, total, t0, startedAt) {
+  const f = done / total;
+  $('bar').style.width = (f * 100) + '%';
+  const rate = (done - startedAt) / Math.max(1, (Date.now() - t0) / 1000);
+  const left = (total - done) / Math.max(rate, 1);
+  $('ptext').innerHTML = `${Math.round(f * 100)}%` + (f > 0.02 && rate > 0 && left > 5 ? ` · עוד ${fmt(left)} · <span lang="ar">متبقٍّ ${fmt(left, 'ar')}</span>` : '');
+}
+
+$('send').onclick = async () => {
+  $('err').textContent = '';
+  cancelled = false;
+  $('progress').classList.add('show');
+  $('send').disabled = true;
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (_) {}
+  const enc = v => encodeURIComponent(v || '');
+  try {
+    const start = await send('POST', 'upload/start', null, {
+      'X-Slot': slot.key, 'X-Filename': enc(file.name), 'X-Size': String(file.size),
+      'X-Key': enc(`${file.name}|${file.lastModified}`),
+      'X-Name': enc($('name').value.trim()), 'X-What': enc($('what').value.trim()),
+      'X-Contact': enc($('contact').value.trim()),
+      'X-Duration': meta && isFinite(meta.dur) ? meta.dur.toFixed(2) : '', 'X-Consent': 'yes',
+      'X-Last-Modified': String(file.lastModified || ''),
+    });
+    if (start.status !== 200) throw new Error(start.body.error || 'start');
+    const { id, chunk } = start.body;
+    let offset = start.body.received, tries = 0;
+    const t0 = Date.now(), resumedAt = offset;
+    if (offset > 0) { const pc = Math.round(offset / file.size * 100); $('ptext').innerHTML = `ממשיכים מ-${pc}% · <span lang="ar">نتابع من ${pc}%</span>`; }
+
+    while (offset < file.size) {
+      if (cancelled) throw new Error('abort');
+      const piece = file.slice(offset, Math.min(offset + chunk, file.size));
+      try {
+        const r = await send('POST', `upload/chunk?id=${id}&offset=${offset}`, piece, {},
+          loaded => showProgress(offset + loaded, file.size, t0, resumedAt));
+        if (r.status === 200 || r.status === 409) { offset = r.body.received; tries = 0; continue; }
+        throw new Error(r.body.error || r.status);
+      } catch (e) {
+        if (e.message === 'abort' || cancelled) throw new Error('abort');
+        if (++tries > 40) throw e;               // about 5 minutes of trying
+        const wait = Math.min(15, 2 ** Math.min(tries, 4));
+        $('ptext').innerHTML = T(`החיבור נקטע, מנסים שוב בעוד ${wait} שנ׳…`, `انقطع الاتصال، نحاول مجددًا بعد ${wait} ث…`);
+        await sleep(wait * 1000);
+      }
+    }
+    let done;
+    for (let i = 0; ; i++) {
+      try { done = await send('POST', `upload/finish?id=${id}`, null); break; }
+      catch (e) { if (cancelled || i > 10) throw e; await sleep(3000); }
+    }
+    if (done.status !== 200) throw new Error(done.body.error || 'finish');
+    finish();
+    document.body.classList.add('finished'); $('done').classList.add('show');
+    const got = SLOTS.find(x => x.key === done.body.slot) || slot;
+    $('doneText').innerHTML = T(`הרגע שלכם (${got.he}) נכנס לסבב של השעון.`, `لحظتكم (${got.ar}) دخلت دورة الساعة.`);
+    scrollTo(0, 0);
+  } catch (e) {
+    finish();
+    if (e.message === 'too short')
+      $('err').innerHTML = T('הסרטון קצר משנייה, ולכן לא נכנס לשעון.', 'الفيديو أقصر من ثانية، لذلك لم يدخل الساعة.');
+    else if (e.message === 'handover') { chooseSlot(SLOTS.find(x => x.byHand)); }
+    else if (e.message !== 'abort')
+      $('err').innerHTML = T('ההעלאה לא הושלמה. אפשר לנסות שוב: היא תמשיך מאיפה שנעצרה.', 'لم يكتمل الرفع. يمكن المحاولة مجددًا: سيُستأنف من حيث توقّف.');
+  }
+};
+$('cancel').onclick = () => { cancelled = true; xhr && xhr.abort(); };
+function finish() {
+  xhr = null; $('progress').classList.remove('show'); $('bar').style.width = '0';
+  wakeLock?.release?.(); wakeLock = null; updateSend();
+}
+
+$('again').onclick = () => location.reload();
+chooseSlot(AUTO);
+</script>
+<script>
+// static demo on GitHub Pages: no server, so uploads are switched off
+document.getElementById('send').onclick = () => {
+  document.getElementById('err').innerHTML = 'זו גרסת הדגמה. העלאת סרטונים תיפתח כשהשעון יוצב בלוד.<br><span lang="ar">هذه نسخة تجريبية. سيُفتح رفع الفيديو عند تركيب الساعة في اللد.</span>';
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TimeFrame</title>
+<style>
+  /* Six 9:16 screens side by side make a strip about 3.6:1, wider than a 16:9 TV,
+     so the strip is sized by the screen's width and centred, with black above and below.
+     In a tall/narrow window the height limit takes over instead. */
+  :root {
+    --margin: 2vw;      /* left and right edge of the TV */
+    --gap: .6vw;        /* between the two screens of a pair */
+    --cgap: 1.3vw;      /* between a pair and a colon */
+    --colon: .09;       /* colon width, as a share of a screen's width */
+    --w: min(calc((100vw - 2 * var(--margin) - 3 * var(--gap) - 4 * var(--cgap)) / (6 + 2 * var(--colon))),
+             calc(88vh * 9 / 16));
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: #000; color: #bbb;
+    font-family: -apple-system, "Segoe UI", Arial, sans-serif;
+    overflow: hidden;
+  }
+  body.idle { cursor: none; }
+
+  .clock {
+    direction: ltr;                 /* hours on the left, seconds on the right */
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    gap: var(--cgap);
+  }
+  .pair { display: flex; gap: var(--gap); }
+
+  /* colon between hours:minutes:seconds, aligned to the screens (not to the labels below them) */
+  .colon {
+    position: relative; width: calc(var(--w) * var(--colon));
+    height: calc(var(--w) * 16 / 9);
+  }
+  .colon i {
+    position: absolute; left: 0; width: 100%; aspect-ratio: 1; border-radius: 50%;
+    background: #e8e8e8; transform: translateY(-50%);
+  }
+  .colon i:first-child { top: 36%; }
+  .colon i:last-child  { top: 64%; }
+  .cell { position: relative; }
+
+  .screen {
+    position: relative; width: var(--w); aspect-ratio: 9 / 16;
+    background: #0b0b0b; outline: 1px solid #1c1c1c; overflow: hidden;
+  }
+  .screen video, .screen .demo {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; opacity: 0;
+  }
+  .screen .on { opacity: 1; }
+
+  /* One digit per display (?screen=1s): that screen fills the whole display, for a
+     Raspberry Pi behind each TV. ?rotate=90 (or 270) turns the picture for a TV standing
+     on its side, without touching the Pi's display settings. */
+  body.single .clock { display: block; position: fixed; inset: 0; }
+  body.single .screen { width: 100vw; height: 100vh; aspect-ratio: auto; outline: 0; background: #000; }
+  body.single.rot .clock {
+    inset: auto; top: 50%; left: 50%; width: 100vh; height: 100vw;
+    transform: translate(-50%, -50%) rotate(var(--rot));
+  }
+  body.single .cell { width: 100%; height: 100%; }
+  body.single.rot .screen { width: 100%; height: 100%; }
+  body.single .label, body.single .hint { display: none; }
+  body.single:not(.withqr) .qr { display: none !important; }
+
+  /* demo placeholder clip */
+  .demo { display: flex; align-items: flex-end; justify-content: center; }
+  .demo .fill { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.18); }
+  .demo .txt {
+    position: relative; direction: rtl; padding: 0 8% 14%;
+    font-size: calc(var(--w) * .1); color: rgba(255,255,255,.85); text-align: center; line-height: 1.25;
+  }
+
+  /* labels hang below the screens and never change the layout */
+  .label {
+    position: absolute; top: 100%; left: 0; margin-top: 10px;
+    direction: rtl; font-size: 12px; line-height: 1.4; text-align: center;
+    width: var(--w); color: #777;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .label [lang="ar"] { font-family: "Geeza Pro", "Noto Naskh Arabic", Tahoma, sans-serif; }
+  .label b { color: #aaa; font-weight: 500; }
+  body.nolabels .label, :fullscreen .label { display: none; }
+
+  .bar {
+    position: fixed; top: 14px; right: 14px; z-index: 5;
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    transition: opacity .4s;
+  }
+  body.idle .bar { opacity: 0; pointer-events: none; }
+  .bar button, .bar label.btn {
+    background: #161616; color: #ddd; border: 1px solid #333; border-radius: 6px;
+    padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .bar button:hover, .bar label.btn:hover { background: #222; }
+  .bar .status { font-size: 12px; color: #777; }
+  #folder { display: none; }
+  .qr {
+    position: fixed; left: 2.2vw; bottom: 2.2vw; z-index: 4; display: none;
+    direction: ltr; align-items: center; gap: 12px; text-decoration: none;   /* QR at the corner, text beside it */
+  }
+  .qr.show { display: flex; }
+  .qr img { width: max(90px, 12.5vh); height: max(90px, 12.5vh); border-radius: 6px; display: block; }
+  .qr span { direction: rtl; text-align: right; font-size: max(12px, 1.65vh); color: #999; line-height: 1.45; }
+  .qr .tf { display: block; direction: ltr; text-align: right; color: #bbb; font-weight: 600; letter-spacing: .04em; }
+  .qr i { font-style: normal; font-family: "Geeza Pro", "Noto Naskh Arabic", Tahoma, sans-serif; }
+  .qr em { display: block; font-style: normal; color: #c96; font-size: 11px; }
+  body.nolabels .qr em { display: none; }
+  .hint { position: fixed; top: 50px; right: 14px; text-align: right; font-size: 11px; color: #444; transition: opacity .4s; }
+  body.idle .hint { opacity: 0; }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <label class="btn" for="folder">בחר תיקיית סרטונים</label>
+  <input id="folder" type="file" webkitdirectory multiple>
+  <button id="demoBtn">מצב הדגמה</button>
+  <button id="fsBtn">מסך מלא</button>
+  <span class="status" id="status"></span>
+</div>
+
+<div class="clock" id="clock"></div>
+<a class="qr" id="qr" href="upload.html" target="_blank">
+  <img id="qrImg" alt="">
+  <span><b class="tf">TimeFrame</b>תנו לשעון רגע מהזמן שלכם<br><i lang="ar">امنحوا الساعة لحظة من وقتكم</i><em id="qrWarn"></em></span>
+</a>
+<div class="hint">F מסך מלא · I הצג/הסתר תוויות</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Slots: one screen per digit position. A clip's length = how long that digit holds.
+// ---------------------------------------------------------------------------
+const SLOTS = [
+  { key: '10h', ms: 10 * 3600e3, he: '10 שעות', ar: '10 ساعات' },
+  { key: '1h',  ms: 3600e3,      he: 'שעה', ar: 'ساعة' },
+  { key: '10m', ms: 10 * 60e3,   he: '10 דקות', ar: '10 دقائق' },
+  { key: '1m',  ms: 60e3,        he: 'דקה', ar: 'دقيقة' },
+  { key: '10s', ms: 10e3,        he: '10 שניות', ar: '10 ثوانٍ' },
+  { key: '1s',  ms: 1e3,         he: 'שנייה', ar: 'ثانية' },
+];
+const DAY = 86400e3;
+const VIDEO_EXT = /\.(mp4|mov|m4v|webm)$/i;
+const FOLDER_ALIASES = {
+  '10h': ['10h', '10hours', '10שעות'], '1h': ['1h', '1hour', 'שעה'],
+  '10m': ['10m', '10min', '10דקות'],  '1m': ['1m', '1min', 'דקה'],
+  '10s': ['10s', '10sec', '10שניות'], '1s': ['1s', '1sec', 'שנייה'],
+};
+
+// ---------------------------------------------------------------------------
+// Time: everything is derived from local wall-clock time, so every screen
+// (and every machine) shows the same clip at the same moment.
+// ---------------------------------------------------------------------------
+function slotAt(slot, t) {
+  const d = new Date(t);
+  const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const tod = t - midnight;
+  const idx = Math.floor(tod / slot.ms);
+  const start = midnight + idx * slot.ms;
+  const end = Math.min(start + slot.ms, midnight + DAY);   // 20:00–24:00 is only 4h
+  const perDay = Math.ceil(DAY / slot.ms);
+  const dayNum = Math.round((midnight - d.getTimezoneOffset() * 60e3) / DAY);
+  return { id: dayNum * perDay + idx, start, end };
+}
+
+// Rotation: each round plays every clip in the pool once, in a new order each round.
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function permutation(n, seed) {
+  const p = [...Array(n).keys()], r = mulberry32(seed);
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  return p;
+}
+function pick(pool, slotId, salt, shuffled) {
+  const n = pool.length;
+  if (!n) return null;
+  if (n === 1) return pool[0];
+  if (!shuffled) return pool[slotId % n];   // the order set on the admin page, round after round
+  const round = Math.floor(slotId / n), pos = slotId % n;
+  const perm = permutation(n, round * 7919 + salt);
+  if (pos === 0) {                       // don't repeat the last clip of the previous round
+    const prev = permutation(n, (round - 1) * 7919 + salt);
+    if (perm[0] === prev[n - 1]) return pool[perm[1]];
+  }
+  if (pos === 1) {
+    const prev = permutation(n, (round - 1) * 7919 + salt);
+    if (perm[0] === prev[n - 1]) return pool[perm[0]];
+  }
+  return pool[perm[pos]];
+}
+
+// Time of day: a clip whose recording time is known plays near that time of day.
+// For each round the screen looks at clips filmed within WINDOW of the round's
+// middle (wider for the long screens) and rotates among them. Clips without a
+// known time fill in when nothing was filmed around then.
+const WINDOW = 45 * 60;   // seconds
+function todDistance(a, b) { const d = Math.abs(a - b) % 86400; return Math.min(d, 86400 - d); }
+function candidates(pool, slot, info) {
+  const mid = new Date((info.start + info.end) / 2);
+  const target = mid.getHours() * 3600 + mid.getMinutes() * 60 + mid.getSeconds();
+  const win = Math.max(WINDOW, slot.ms / 1000 * 0.6);
+  const timed = pool.filter(e => e.tod != null);
+  const near = timed.filter(e => todDistance(e.tod, target) <= win);
+  if (near.length) return near;
+  const untimed = pool.filter(e => e.tod == null);
+  if (untimed.length) return untimed;
+  return [...timed].sort((a, b) => todDistance(a.tod, target) - todDistance(b.tod, target)).slice(0, 3);
+}
+function choose(s, info) {
+  const pool = pools[s.slot.key] || [];
+  const list = bytime[s.slot.key] ? candidates(pool, s.slot, info) : pool;
+  return pick(list, info.id, s.salt, shuffle[s.slot.key]);
+}
+
+// ---------------------------------------------------------------------------
+// Demo pools: placeholder "actions" of the right length, so the rhythm can be
+// felt before any real clip exists. The 10h pool is left empty on purpose.
+// ---------------------------------------------------------------------------
+const DEMO_ACTIONS = {
+  '10h': [],
+  '1h':  ['שיעור פסנתר', 'בצק תופח', 'כביסה במכונה', 'משמרת בקיוסק'],
+  '10m': ['נסיעה באוטובוס', 'סיגריה ושיחה', 'קליעת צמה', 'קפה בבוקר'],
+  '1m':  ['קשירת שרוכים', 'צחצוח שיניים', 'השקיית עציץ', 'שיר בחצר'],
+  '10s': ['מזיגת קפה', 'נעילת דלת', 'חיבוק', 'פתיחת תריס'],
+  '1s':  ['מחיאת כף', 'מצמוץ', 'קפיצה', 'נקישה', 'נשיפה', 'צעד'],
+};
+function demoPools() {
+  const pools = {};
+  for (const s of SLOTS) pools[s.key] = DEMO_ACTIONS[s.key].map((name, i) =>
+    ({ type: 'demo', name, hue: (i * 67 + s.ms / 1000 * 13) % 360 }));
+  return pools;
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+const clockEl = document.getElementById('clock');
+let pools = {};
+const screens = [];
+
+function buildScreens() {
+  const only = singleKey();
+  if (only) {                       // one digit on this display; same salt as in the full clock,
+    const i = SLOTS.findIndex(s => s.key === only);   // so it shows exactly what that screen shows there
+    const cell = document.createElement('div'); cell.className = 'cell';
+    const scr = document.createElement('div'); scr.className = 'screen';
+    const vids = [0, 1].map(() => {
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      scr.appendChild(v); return v;
+    });
+    const demo = document.createElement('div'); demo.className = 'demo';
+    demo.innerHTML = '<div class="fill"></div><div class="txt"></div>';
+    scr.appendChild(demo);
+    const label = document.createElement('div'); label.className = 'label';
+    cell.append(scr, label); clockEl.appendChild(cell);
+    screens.push({ slot: SLOTS[i], salt: i + 1, vids, demo, label,
+                   cur: null, active: 0, preloadedFor: null, lastCheck: 0 });
+    return;
+  }
+  for (let p = 0; p < 3; p++) {
+    const pair = document.createElement('div'); pair.className = 'pair';
+    for (let k = 0; k < 2; k++) {
+      const slot = SLOTS[p * 2 + k];
+      const cell = document.createElement('div'); cell.className = 'cell';
+      const scr = document.createElement('div'); scr.className = 'screen';
+      const vids = [0, 1].map(() => {
+        const v = document.createElement('video');
+        v.muted = true; v.playsInline = true; v.preload = 'auto';
+        scr.appendChild(v); return v;
+      });
+      const demo = document.createElement('div'); demo.className = 'demo';
+      demo.innerHTML = '<div class="fill"></div><div class="txt"></div>';
+      scr.appendChild(demo);
+      const label = document.createElement('div'); label.className = 'label';
+      cell.append(scr, label); pair.appendChild(cell);
+      screens.push({ slot, salt: p * 2 + k + 1, vids, demo, label,
+                     cur: null, active: 0, preloadedFor: null, lastCheck: 0 });
+    }
+    if (p > 0) {
+      const colon = document.createElement('div');
+      colon.className = 'colon'; colon.innerHTML = '<i></i><i></i>';
+      clockEl.appendChild(colon);
+    }
+    clockEl.appendChild(pair);
+  }
+}
+
+function singleKey() {
+  const k = new URLSearchParams(location.search).get('screen');
+  return SLOTS.some(s => s.key === k) ? k : null;
+}
+
+function hideAll(s) {
+  s.vids.forEach(v => { v.classList.remove('on'); });
+  s.demo.classList.remove('on');
+}
+
+// Demo clock only (server.py --loop-short): a clip shorter than its slot repeats
+// instead of leaving the square dark, so stock clips can fill the long screens.
+let loopShort = false;
+
+function loadInto(v, entry) {
+  if (v.dataset.url !== entry.url) { v.dataset.url = entry.url; v.src = entry.url; v.load(); }
+}
+
+function preloadNext(s, afterT) {
+  const next = slotAt(s.slot, afterT);
+  const entry = choose(s, next);
+  if (entry && entry.type === 'video') {
+    const v = s.vids[1 - s.active];
+    loadInto(v, entry);
+    v.pause();
+    try { v.currentTime = 0; } catch (_) {}
+  }
+  s.preloadedFor = next.id;
+}
+
+function activate(s, info, now) {
+  const entry = choose(s, info);
+  const prevVid = s.vids[s.active];
+  s.cur = { info, entry };
+  hideAll(s);
+
+  if (!entry) {                                  // empty square, waiting to be filled
+    s.vids.forEach(v => v.pause());
+  } else if (entry.type === 'demo') {
+    s.vids.forEach(v => v.pause());
+    s.demo.style.background = `hsl(${entry.hue} 45% 32%)`;
+    s.demo.querySelector('.txt').textContent = entry.name;
+    s.demo.classList.add('on');
+  } else {
+    // use the element that was preloaded for this slot, if any
+    const useIdx = s.preloadedFor === info.id ? 1 - s.active : s.active;
+    const v = s.vids[useIdx];
+    loadInto(v, entry);
+    v.loop = loopShort;
+    let offset = (now - info.start) / 1000;
+    if (loopShort && v.duration) offset %= v.duration;
+    if (offset > 0.25) { try { v.currentTime = offset; } catch (_) {} }
+    v.classList.add('on');
+    v.play().catch(() => {});
+    if (useIdx !== s.active && prevVid !== v) prevVid.pause();
+    s.active = useIdx;
+  }
+  updateLabel(s);
+  preloadNext(s, info.end + 1);
+}
+
+function updateLabel(s) {
+  const n = (pools[s.slot.key] || []).length;
+  const e = s.cur && s.cur.entry;
+  s.label.innerHTML = `<b>${s.slot.he} · <span lang="ar">${s.slot.ar}</span></b><br>` +
+    `${n === 1 ? 'סרטון אחד' : n + ' סרטונים'} · <span lang="ar">مقاطع: ${n}</span><br>` +
+    (e ? escapeHtml(e.name) + (e.tod != null ? ` · ${hhmm(e.tod)}` : '') : '');
+}
+const hhmm = sec => String(Math.floor(sec / 3600)).padStart(2, '0') + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0');
+function escapeHtml(t) { return t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function tick() {
+  const now = Date.now();
+  for (const s of screens) {
+    const info = slotAt(s.slot, now);
+    if (!s.cur || s.cur.info.id !== info.id) { activate(s, info, now); continue; }
+    const e = s.cur.entry;
+    if (!e) continue;
+    const elapsed = (now - info.start) / 1000;
+    if (e.type === 'demo') {
+      s.demo.querySelector('.fill').style.height = (100 * elapsed * 1000 / s.slot.ms) + '%';
+      continue;
+    }
+    // keep long clips locked to real time; a clip shorter than its slot leaves the square empty
+    if (now - s.lastCheck > 1000) {
+      s.lastCheck = now;
+      const v = s.vids[s.active];
+      if (loopShort && v.duration) {
+        const want = elapsed % v.duration, diff = Math.abs(v.currentTime - want);
+        if (v.readyState >= 1 && !v.seeking && diff > 0.75 && diff < v.duration - 0.75) {
+          try { v.currentTime = want; } catch (_) {}
+        }
+      }
+      else if (v.duration && elapsed >= v.duration) { v.classList.remove('on'); }
+      else if (s.slot.ms >= 10e3 && v.readyState >= 1 && !v.seeking && Math.abs(v.currentTime - elapsed) > 0.5) {
+        try { v.currentTime = elapsed; } catch (_) {}
+      }
+      if (v.paused && v.classList.contains('on')) v.play().catch(() => {});
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+
+// ---------------------------------------------------------------------------
+// Loading real clips: from the local server (clips.json) or a picked folder.
+// Clips go in subfolders named 1s / 10s / 1m / 10m / 1h / 10h; anything else
+// is sorted by its measured length.
+// ---------------------------------------------------------------------------
+const statusEl = document.getElementById('status');
+
+function folderKey(path) {
+  const parts = path.toLowerCase().split('/').slice(0, -1);
+  for (const part of parts.reverse())
+    for (const [key, names] of Object.entries(FOLDER_ALIASES))
+      if (names.includes(part.replace(/[\s_-]/g, ''))) return key;
+  return null;
+}
+
+function probeDuration(url) {
+  return new Promise(res => {
+    const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+    const done = d => { clearTimeout(to); v.removeAttribute('src'); v.load(); res(d); };
+    const to = setTimeout(() => done(null), 8000);
+    v.onloadedmetadata = () => done(v.duration);
+    v.onerror = () => done(null);
+    v.src = url;
+  });
+}
+
+// A file outside the named folders goes to the longest slot it can fill;
+// the clock shows its beginning and cuts it at the end of the slot.
+function nearestSlot(seconds) {
+  const fits = SLOTS.filter(s => seconds >= s.ms / 1000 * 0.9);   // SLOTS run longest first
+  return (fits[0] || SLOTS[SLOTS.length - 1]).key;
+}
+
+async function buildPools(items /* [{path, url, tod}] */, keepOrder) {
+  const p = Object.fromEntries(SLOTS.map(s => [s.key, []]));
+  const unsorted = [];
+  for (const it of items) {
+    if (!VIDEO_EXT.test(it.path)) continue;
+    const key = folderKey(it.path);
+    const entry = { type: 'video', url: it.url, name: it.path.split('/').pop(), tod: it.tod ?? null };
+    if (key) p[key].push(entry); else unsorted.push(entry);
+  }
+  for (let i = 0; i < unsorted.length; i++) {
+    statusEl.textContent = `ממיין לפי אורך ${i + 1}/${unsorted.length}…`;
+    const d = await probeDuration(unsorted[i].url);
+    if (d && isFinite(d)) p[nearestSlot(d)].push(unsorted[i]);
+  }
+  if (!keepOrder) for (const k in p) p[k].sort((a, b) => a.name.localeCompare(b.name));
+  return p;
+}
+
+// mode: 'server' (clips from the server), 'demo' (placeholders while the server has none),
+// 'manual' (a picked folder or the demo button; the server is no longer polled)
+let mode = 'demo', shuffle = {}, bytime = {};
+const allShuffled = () => Object.fromEntries(SLOTS.map(s => [s.key, true]));
+
+// Swap in new pools; only screens whose clips or order changed start over, the rest keep playing.
+function setPools(p, label, shuf, byt = {}) {
+  const sig = (pl, sh, bt, k) => JSON.stringify([(pl[k] || []).map(e => [e.url || e.name, e.tod]), !!sh[k], !!bt[k]]);
+  const changed = new Set(SLOTS.map(s => s.key).filter(k => sig(pools, shuffle, bytime, k) !== sig(p, shuf, byt, k)));
+  pools = p; shuffle = shuf; bytime = byt;
+  const total = Object.values(p).reduce((a, b) => a + b.length, 0);
+  statusEl.textContent = `${label} · ${total} סרטונים`;
+  screens.forEach(s => { if (changed.has(s.slot.key)) { s.cur = null; s.preloadedFor = null; } });
+}
+
+document.getElementById('folder').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  const items = files.map(f => ({ path: f.webkitRelativePath || f.name, url: URL.createObjectURL(f) }));
+  mode = 'manual';
+  setPools(await buildPools(items), 'תיקייה מקומית', allShuffled());
+});
+document.getElementById('demoBtn').onclick = () => { mode = 'manual'; setPools(demoPools(), 'הדגמה', allShuffled()); };
+
+// Ask the server what to play. Runs every 20 seconds, so uploads, deletions and
+// order changes from the admin page reach the clock without a refresh.
+let lastServerList = null;
+async function loadFromServer() {
+  if (mode === 'manual') return;
+  let pl;
+  try {
+    const r = await fetch('playlist.json', { cache: 'no-store' });
+    if (!r.ok) throw 0;
+    pl = await r.json();
+  } catch (_) {
+    if (mode !== 'server' && lastServerList === null) { lastServerList = ''; setPools(demoPools(), 'הדגמה', allShuffled()); }
+    return;   // server unreachable: keep playing what we have
+  }
+  loopShort = !!pl.loop;
+  const sig = JSON.stringify(pl);
+  if (sig === lastServerList) return;
+  lastServerList = sig;
+  if (!pl.files.length) { mode = 'demo'; setPools(demoPools(), 'הדגמה', allShuffled()); return; }
+  const tod = pl.tod || {};
+  const items = pl.files.map(path => ({ path, tod: tod[path], url: 'clips/' + path.split('/').map(encodeURIComponent).join('/') }));
+  const p = await buildPools(items, true);
+  if (mode === 'manual') return;   // someone picked a folder while we were loading
+  mode = 'server';
+  setPools(p, 'תיקיית השרת', pl.shuffle || {}, pl.bytime || {});
+}
+
+// ---------------------------------------------------------------------------
+// UI
+// ---------------------------------------------------------------------------
+function toggleFs() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+document.getElementById('fsBtn').onclick = toggleFs;
+addEventListener('keydown', e => {
+  if (e.key === 'f' || e.key === 'F' || e.key === 'כ') toggleFs();
+  if (e.key === 'i' || e.key === 'I' || e.key === 'ן') document.body.classList.toggle('nolabels');
+});
+let idleT;
+function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 3000); }
+addEventListener('mousemove', wake); wake();
+
+// QR code to the upload page, only when the local server is running.
+// Refreshed every 5 minutes because the computer's Wi-Fi address can change.
+async function refreshQr() {
+  try {
+    const info = await (await fetch('info.json', { cache: 'no-store' })).json();
+    document.getElementById('qrImg').src = 'qr.svg?t=' + Date.now();
+    document.getElementById('qrWarn').innerHTML =
+      info.reach === 'local' ? 'עובד רק מהמחשב הזה.<br>להפעיל עם <span dir="ltr">--host 0.0.0.0</span>' : '';
+    document.getElementById('qr').classList.add('show');
+  } catch (_) { /* server briefly unreachable: keep showing the last code */ }
+}
+
+buildScreens();
+const params = new URLSearchParams(location.search);
+if (singleKey()) {
+  document.body.classList.add('single');
+  if (params.has('qr')) document.body.classList.add('withqr');
+  const rot = parseInt(params.get('rotate') || '0', 10);
+  if (rot % 180) { document.body.classList.add('rot'); document.body.style.setProperty('--rot', rot + 'deg'); }
+  document.title = 'TimeFrame · ' + SLOTS.find(s => s.key === singleKey()).he;
+}
+if (params.has('clean')) document.body.classList.add('nolabels');
+refreshQr(); setInterval(refreshQr, 5 * 60e3);
+loadFromServer().then(() => requestAnimationFrame(tick));
+// keep in step with the server: new uploads and admin changes appear on their own
+setInterval(loadFromServer, 20e3);
+</script>
+</body>
+</html>
